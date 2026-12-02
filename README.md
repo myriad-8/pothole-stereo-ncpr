@@ -43,6 +43,45 @@ Estimated-depth error (about 10 cm at range) is larger than a typical pothole de
 
 The single measured defect (`20230408032741.200`): depth p95 about 2.0 cm, footprint area 0.46 m², volume about 4.5 L, severity "medium" (on the 2 cm boundary of the assumed thresholds). The other seven received **no severity**. One uncertain case (tree-shadow frame `20230408042104.200`, 1.9 mm) is a segmentation false positive that the geometry correctly rejects. With 8 frames and no ground-truth pothole depths, this demonstrates the pipeline and its quality checks; it does **not** validate depth accuracy.
 
+## Depth and severity extensions
+
+All numbers in this section are measured outputs (files in `reports/`). They come from a **pilot on 8 manually reviewed RSRD frames** and are not a validation of depth accuracy. The "Key results" table above was produced at 0.5x stereo resolution; `src/stereo/disparity.py` now defaults to 0.75x.
+
+### 1. Measured defects at two stereo scales (RAFT-Stereo, default quality gates)
+
+| Stereo scale | Measured (`ok`) | `uncertain` (no severity) | Notes |
+| --- | --- | --- | --- |
+| 0.5 (`integrated_predictions.csv`) | 1 | 7 | frame `20230408032741.200`: 2.01 cm |
+| 0.75 (`estimated_scale075.csv`) | 2 | 6 | `20230408032741.200`: 2.08 cm; `20230408032628.000`: 2.04 cm |
+
+Both measured defects sit on the assumed 2 cm low/medium boundary, so they should be read as **borderline low/medium, not a confident "medium"**. The tree-shadow false positive (`20230408042104.200`) stays `uncertain` (0.14 cm at 0.75x) at both scales.
+
+### 2. Estimated depth vs LiDAR reference depth (pilot)
+
+The LiDAR reference covers only 0.8-7.5% of defect pixels, so with the default 10% gate all 8 reference measurements are `unavailable`. With a relaxed gate (`min_valid_frac=0.003`, `min_mask_pts=5`; `reports/depth_pilot_validation.csv`, stereo scale 0.5), 5 of 8 defects have both depths:
+
+| Metric (5 pairs, scale 0.5) | Value |
+| --- | --- |
+| Bias (estimate - reference) | -0.54 cm |
+| MAE | 0.54 cm |
+
+Every estimate is lower than its reference. On the 4 defects re-run at scale 0.75, MAE fell from 0.64 cm to 0.36 cm (bias -0.64 to -0.33 cm), mostly because frame `20230408032628.000` went from 0.99 cm to 2.04 cm (reference 1.98 cm). Two other frames stayed well below their references, so higher resolution is not a full fix.
+
+The LiDAR is **not ground truth**: it is sparse and the dataset's own alignment error (about 1.2 cm) is comparable to these depths.
+
+### 3. Synthetic benchmark of the plane-relative measurement
+
+`python -m src.evaluation.synthetic_benchmark` (output: `reports/synthetic_depth_benchmark.csv`) simulates a flat road with a 1-8 cm pothole, sparse depth, per-pixel noise and large-scale correlated error. The geometry stage stays accurate under moderate noise; p95 depth reads high by about 5 mm at 2 cm noise, and severity accuracy drops (60%) only for 1 cm and 4 cm potholes under 10 cm correlated error. This isolates plane fitting and says nothing about RAFT-Stereo itself.
+
+### 4. Severity scoring options
+
+`src/geometry/severity.py` adds a depth-only profile (the original rule) and a depth+area profile, plus `severity_with_uncertainty()`, which propagates plane-fit noise into class probabilities. `python -m src.evaluation.severity_sensitivity` shows how labels change when thresholds shift by 25%. At scale 0.5 the 2.01 cm defect came out 49% low / 51% medium. **All thresholds remain assumed, not taken from a standard.**
+
+### Still not done
+* Ground-truth pothole depths (for example ruler or straight-edge measurements alongside a stereo pair).
+* Comparison with other stereo models or full-resolution inference.
+* A cited road-maintenance source for the depth classes.
+
 ## Repository layout
 
 ```
@@ -139,7 +178,7 @@ Checkpoints are not stored in git. Download `proposed_ce_s42.pth` and `baseline_
 * **Sparse reference depth.** RSRD reference depth covers about 4% of pixels; the dataset's own alignment error is about 1.2 cm and its disparity error about 0.6 px, comparable to shallow potholes. The reference-vs-reference unit check is circular and says nothing about stereo accuracy.
 * **Stereo error.** Estimated depth has about 10 cm MAE at range; only measurements clearly above the plane-fit noise are accepted. Pothole depth accuracy is **not validated** (8 frames, no ground-truth depths).
 * **Assumed thresholds.** Severity (below 2 cm low, below 5 cm medium, otherwise high), quality gates (valid-depth fraction, plane-fit error, depth-to-noise ratio of 3) and the volume approximation (mean depth times footprint area) are design choices, not standards.
-* RAFT-Stereo runs at half resolution for memory reasons; RSRD frames are assumed rectified as provided by the dataset.
+* RAFT-Stereo runs below full resolution for memory reasons (0.5x for the Key results table, 0.75x default in `src/stereo/disparity.py`); RSRD frames are assumed rectified as provided by the dataset.
 * CARD and RELLIS-3D are not evaluated.
 
 ## Citations
