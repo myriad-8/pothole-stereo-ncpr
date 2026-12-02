@@ -31,7 +31,7 @@ def setup_raft_stereo(root="/kaggle/working/RAFT-Stereo"):
     return root
 
 
-def raft_stereo_disparity(left_rgb, right_rgb, device=None, scale=0.5, repo="/kaggle/working/RAFT-Stereo",
+def raft_stereo_disparity(left_rgb, right_rgb, device=None, scale=0.75, repo="/kaggle/working/RAFT-Stereo",
                           ckpt="raftstereo-middlebury.pth", iters=32):
     """Pretrained RAFT-Stereo (official princeton-vl code + weights), run as a subprocess at `scale` x resolution
     (full-resolution pairs exceed T4 memory). The disparity is rescaled back to full-resolution pixels."""
